@@ -42,11 +42,19 @@
     }
 
     /* Top Brand Header */
+    .brand-header-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+
     .brand-header {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 4px;
     }
 
     .brand-logo {
@@ -76,6 +84,78 @@
       font-size: 13px;
       color: #5f6368;
       margin: 2px 0 0 0;
+    }
+
+    /* Modern Highlighted Support Button */
+    .support-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #fff3c4 0%, #ffd043 100%);
+      color: #2b1700;
+      border: 1px solid #f6c026;
+      padding: 8px 18px;
+      border-radius: 28px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      overflow: hidden;
+      transition: all 0.3s cubic-bezier(0.2, 0, 0, 1);
+      box-shadow: 0 2px 10px rgba(255, 208, 67, 0.4), 
+                  0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Subtle Shimmer Sweep */
+    .support-btn::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -100%;
+      width: 50%;
+      height: 200%;
+      background: linear-gradient(
+        60deg, 
+        rgba(255, 255, 255, 0) 20%, 
+        rgba(255, 255, 255, 0.7) 50%, 
+        rgba(255, 255, 255, 0) 80%
+      );
+      transform: rotate(25deg);
+      animation: shimmerSweep 4.5s ease-in-out infinite;
+    }
+
+    @keyframes shimmerSweep {
+      0% { left: -100%; }
+      20%, 100% { left: 160%; }
+    }
+
+    /* Hover Lift & Deeper Warm Glow */
+    .support-btn:hover {
+      transform: translateY(-2px);
+      background: linear-gradient(135deg, #fffae6 0%, #ffc727 100%);
+      box-shadow: 0 4px 16px rgba(255, 200, 39, 0.55), 
+                  0 2px 4px rgba(0, 0, 0, 0.12);
+    }
+
+    .support-btn:active {
+      transform: translateY(0);
+      box-shadow: 0 1px 4px rgba(255, 208, 67, 0.3);
+    }
+
+    /* Heart Icon Micro-Pulse */
+    .support-btn .material-symbols-outlined {
+      color: #d93025;
+      font-size: 18px;
+      display: inline-block;
+      animation: heartPulse 2.8s ease-in-out infinite;
+    }
+
+    @keyframes heartPulse {
+      0%, 70%, 100% { transform: scale(1); }
+      75% { transform: scale(1.22); }
+      85% { transform: scale(1.08); }
+      90% { transform: scale(1.2); }
     }
 
     /* Search Box */
@@ -240,30 +320,6 @@
       color: #5f6368;
     }
 
-    .payment-panel {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 16px 20px;
-      background: #fff8e1;
-      border: 1px solid #f1d58a;
-      border-radius: var(--md-shape-corner-medium);
-    }
-
-    .payment-copy { font-size: 14px; color: #5f6368; }
-    .payment-copy strong { display: block; color: #1f1f1f; margin-bottom: 4px; }
-    .payment-controls { display: flex; align-items: center; gap: 8px; }
-    .payment-controls input { width: 90px; padding: 9px 10px; border: 1px solid #d9c477; border-radius: 8px; font: inherit; }
-    .pay-btn { background: var(--md-sys-color-primary); color: white; }
-    .pay-btn:disabled { opacity: 0.6; cursor: wait; }
-    .payment-status { margin: 0; font-size: 13px; }
-
-    @media (max-width: 560px) {
-      .payment-panel { align-items: stretch; flex-direction: column; }
-      .payment-controls { justify-content: space-between; }
-    }
-
     .spinner {
       font-size: 32px;
       animation: spin 1s linear infinite;
@@ -273,34 +329,154 @@
     @keyframes spin {
       100% { transform: rotate(360deg); }
     }
+
+    /* Modal Styling */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.4);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+
+    .modal-card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 440px;
+      border-radius: var(--md-shape-corner-large);
+      padding: 24px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+      position: relative;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .modal-header h3 {
+      margin: 0;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-close {
+      cursor: pointer;
+      color: #747775;
+      font-size: 22px;
+    }
+
+    .chip-group {
+      display: flex;
+      gap: 8px;
+      margin: 16px 0;
+    }
+
+    .amount-chip {
+      flex: 1;
+      padding: 8px 0;
+      text-align: center;
+      background: #f1f3f4;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .amount-chip:hover {
+      background: #e8f0fe;
+      color: var(--md-sys-color-primary);
+    }
+
+    .amount-chip.active {
+      background: #e8f0fe;
+      border-color: var(--md-sys-color-primary);
+      color: var(--md-sys-color-primary);
+      font-weight: 700;
+    }
+
+    .custom-input-wrap {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--md-sys-color-outline);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 16px;
+    }
+
+    .custom-input-wrap span {
+      font-weight: 600;
+      color: #5f6368;
+      margin-right: 8px;
+    }
+
+    .custom-input-wrap input {
+      border: none;
+      outline: none;
+      width: 100%;
+      font-size: 16px;
+      font-family: inherit;
+    }
+
+    .modal-pay-btn {
+      width: 100%;
+      padding: 12px;
+      background: var(--md-sys-color-primary);
+      color: #ffffff;
+      border: none;
+      border-radius: 24px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    .modal-pay-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .payment-status {
+      margin: 12px 0 0 0;
+      font-size: 13px;
+      text-align: center;
+      color: #444746;
+    }
   </style>
 </head>
 <body>
 
   <div class="app-container">
     
-    <!-- Brand Header -->
-    <div class="brand-header">
-      <div class="brand-logo">
-        <span class="material-symbols-outlined" style="font-size: 28px;">auto_stories</span>
+    <!-- Brand Header & Support Action -->
+    <div class="brand-header-wrap">
+      <div class="brand-header">
+        <div class="brand-logo">
+          <span class="material-symbols-outlined" style="font-size: 28px;">auto_stories</span>
+        </div>
+        <div>
+          <h1 class="brand-title">Notes<span>KA</span></h1>
+          <p class="brand-tagline">Academic Notes & Question Bank Repository</p>
+        </div>
       </div>
-      <div>
-        <h1 class="brand-title">Notes<span>KA</span></h1>
-        <p class="brand-tagline">Academic Notes & Question Bank Repository</p>
-      </div>
-    </div>
 
-    <div class="payment-panel">
-      <div class="payment-copy">
-        <strong>Support NotesKA</strong>
-        Make a secure contribution through Razorpay.
-        <p class="payment-status" id="payment-status" aria-live="polite"></p>
-      </div>
-      <div class="payment-controls">
-        <label for="payment-amount">INR</label>
-        <input id="payment-amount" type="number" min="1" step="1" value="1" aria-label="Payment amount in Indian rupees" />
-        <button class="action-btn pay-btn" id="pay-button" type="button" onclick="startPayment()">Pay now</button>
-      </div>
+      <button class="support-btn" type="button" onclick="openSupportModal()">
+        <span class="material-symbols-outlined">favorite</span>
+        <span>Support NotesKA</span>
+      </button>
     </div>
 
     <!-- Search Box -->
@@ -324,19 +500,71 @@
 
   </div>
 
+  <!-- Support Modal -->
+  <div class="modal-overlay" id="support-modal" onclick="closeSupportModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>
+          <span class="material-symbols-outlined" style="color: #d93025;">favorite</span>
+          Support NotesKA
+        </h3>
+        <span class="material-symbols-outlined modal-close" onclick="closeSupportModal()">close</span>
+      </div>
+      <p style="margin: 0; font-size: 14px; color: #5f6368; line-height: 1.4;">
+        NotesKA is built to keep notes and study resources free for everyone. If this platform helped you, consider chipping in to help cover server and hosting costs!
+      </p>
+
+      <div class="chip-group">
+        <div class="amount-chip" onclick="setPresetAmount(20, this)">₹20</div>
+        <div class="amount-chip active" onclick="setPresetAmount(50, this)">₹50</div>
+        <div class="amount-chip" onclick="setPresetAmount(100, this)">₹100</div>
+      </div>
+
+      <div class="custom-input-wrap">
+        <span>₹</span>
+        <input id="payment-amount" type="number" min="1" step="1" value="50" placeholder="Custom amount" oninput="onCustomAmountChange()" />
+      </div>
+
+      <button class="modal-pay-btn" id="pay-button" type="button" onclick="startPayment()">Contribute with Razorpay</button>
+      <p class="payment-status" id="payment-status" aria-live="polite"></p>
+    </div>
+  </div>
+
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script>
+    function openSupportModal() {
+      document.getElementById('support-modal').style.display = 'flex';
+      document.getElementById('payment-status').textContent = '';
+    }
+
+    function closeSupportModal() {
+      document.getElementById('support-modal').style.display = 'none';
+    }
+
+    function setPresetAmount(val, element) {
+      document.getElementById('payment-amount').value = val;
+      document.querySelectorAll('.amount-chip').forEach(c => c.classList.remove('active'));
+      if (element) element.classList.add('active');
+    }
+
+    function onCustomAmountChange() {
+      document.querySelectorAll('.amount-chip').forEach(c => c.classList.remove('active'));
+    }
+
     async function startPayment() {
       const button = document.getElementById('pay-button');
       const status = document.getElementById('payment-status');
-      const amount = Math.round(Number(document.getElementById('payment-amount').value) * 100);
+      const rawVal = Number(document.getElementById('payment-amount').value);
+      const amount = Math.round(rawVal * 100);
+
       if (!Number.isInteger(amount) || amount < 100) {
-        status.textContent = 'Enter an amount of at least INR 1.';
+        status.textContent = 'Enter an amount of at least ₹1.';
         return;
       }
 
       button.disabled = true;
       status.textContent = 'Preparing secure checkout...';
+
       try {
         const [configResponse, orderResponse] = await Promise.all([
           fetch('/api/razorpay-config'),
@@ -346,6 +574,7 @@
             body: JSON.stringify({ amount, currency: 'INR' })
           })
         ]);
+
         if (!configResponse.ok) {
           const config = await configResponse.json().catch(() => ({ error: 'Razorpay is not configured.' }));
           throw new Error(config.error || 'Razorpay is not configured.');
@@ -354,6 +583,7 @@
           const order = await orderResponse.json().catch(() => ({ error: 'Unable to create payment order.' }));
           throw new Error(order.error || 'Unable to create payment order.');
         }
+
         const config = await configResponse.json();
         const order = await orderResponse.json();
 
@@ -362,15 +592,23 @@
           amount: order.amount,
           currency: order.currency,
           name: 'NotesKA',
-          description: 'NotesKA contribution',
+          description: 'Support NotesKA',
           order_id: order.order_id,
+          theme: { color: '#0b57d0' },
           handler: verifyPayment,
-          modal: { ondismiss: () => { status.textContent = 'Payment cancelled.'; button.disabled = false; } }
+          modal: { 
+            ondismiss: () => { 
+              status.textContent = 'Payment cancelled.'; 
+              button.disabled = false; 
+            } 
+          }
         });
+
         checkout.on('payment.failed', response => {
           status.textContent = response.error.description || 'Payment failed. Please try again.';
           button.disabled = false;
         });
+
         checkout.open();
       } catch (error) {
         status.textContent = error.message;
@@ -392,7 +630,7 @@
         });
         const result = await verification.json();
         if (!verification.ok) throw new Error(result.error || 'Payment verification failed.');
-        status.textContent = result.message;
+        status.textContent = '❤️ ' + (result.message || 'Thank you for your support!');
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -404,7 +642,6 @@
     let searchDebounceTimer = null;
     let isSearchActive = false;
 
-    // Search Logic with Debounce
     function handleSearchInput(e) {
       const query = e.target.value.trim();
       const clearBtn = document.getElementById('search-clear-btn');
@@ -450,7 +687,6 @@
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
         const files = await res.json();
-        
         renderFilesList(files, `No matches found for "${query}".`);
       } catch (err) {
         listEl.innerHTML = `
@@ -462,7 +698,6 @@
       }
     }
 
-    // Render file & folder items
     function renderFilesList(files, emptyMessage = 'No files or folders found here.') {
       const listEl = document.getElementById('file-list');
       listEl.innerHTML = '';
