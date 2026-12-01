@@ -95,13 +95,13 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 42px;
-      height: 42px;
-      flex: 0 0 42px;
+      width: 48px;
+      height: 48px;
+      flex: 0 0 48px;
       background: #ffffff;
       color: #202124;
       border: none;
-      padding: 0;
+      padding: 12px;
       border-radius: 50%;
       box-sizing: border-box;
       font-size: 14px;
@@ -121,7 +121,7 @@
 
     .support-btn .material-symbols-outlined {
       color: #ea4335;
-      font-size: 20px;
+      font-size: 24px;
       display: inline-block;
     }
 
@@ -546,9 +546,10 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 42px;
-      height: 42px;
-      padding: 0;
+      width: 48px;
+      height: 48px;
+      padding: 12px;
+      box-sizing: border-box;
       border: none;
       border-radius: 50%;
       background: var(--md-sys-color-surface-container);
@@ -566,7 +567,7 @@
     }
 
     .theme-toggle .material-symbols-outlined {
-      font-size: 21px;
+      font-size: 24px;
       transition: transform 200ms ease;
     }
 
@@ -582,6 +583,11 @@
     .brand-book-animation {
       width: 48px;
       height: 48px;
+      transition: filter 0.25s ease;
+    }
+
+    :root[data-theme="dark"] .brand-book-animation {
+      filter: brightness(0) invert(1);
     }
 
     .search-box {
