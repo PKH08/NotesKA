@@ -58,6 +58,7 @@
       display: flex;
       align-items: center;
       gap: 12px;
+      text-decoration: none;
     }
 
     .brand-logo {
@@ -828,7 +829,7 @@
     
     <!-- Brand Header & Support Action -->
     <div class="brand-header-wrap">
-      <div class="brand-header">
+      <a class="brand-header" href="/" aria-label="NotesKA homepage" onclick="history.replaceState(null, '', '/')">
         <div class="brand-logo" role="img" aria-label="NotesKA">
           <div class="brand-book-animation" id="brand-book-animation" aria-hidden="true"></div>
         </div>
@@ -836,7 +837,7 @@
           <h1 class="brand-title">Notes<span>KA</span></h1>
           <p class="brand-tagline">Academic Notes & Question Bank Repository</p>
         </div>
-      </div>
+      </a>
 
       <div class="header-actions">
         <button class="support-btn" type="button" aria-label="Support NotesKA" title="Support NotesKA" onclick="openSupportModal()">
@@ -1074,7 +1075,16 @@
       }
     }
 
-    let breadcrumbStack = [{ id: '', name: 'Home' }];
+    function getInitialBreadcrumbStack() {
+      const savedStack = history.state && history.state.stack;
+      if (Array.isArray(savedStack) && savedStack.length > 0 &&
+          savedStack.every(crumb => crumb && typeof crumb.id === 'string' && typeof crumb.name === 'string')) {
+        return savedStack;
+      }
+      return [{ id: '', name: 'Home' }];
+    }
+
+    let breadcrumbStack = getInitialBreadcrumbStack();
     let searchDebounceTimer = null;
     let isSearchActive = false;
 
@@ -1283,7 +1293,7 @@
     }
 
     history.replaceState({ stack: breadcrumbStack }, '');
-    fetchFolderContents();
+    fetchFolderContents(breadcrumbStack[breadcrumbStack.length - 1].id);
   </script>
 </body>
 </html>
