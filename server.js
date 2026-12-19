@@ -11,12 +11,72 @@ const express = require('express');
 const { google } = require('googleapis');
 const cors = require('cors');
 const crypto = require('crypto');
+const fs = require('fs');
 const Razorpay = require('razorpay');
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 app.use(express.static(__dirname));
+
+const ANALYTICS_FILE = path.join(__dirname, 'analytics.json');
+const emptyAnalytics = {
+  visits: 0,
+  uniqueVisitors: 0,
+  downloads: 0,
+  searches: 0,
+  fileViews: 0,
+  visitorHashes: [],
+  daily: {},
+};
+
+function loadAnalytics() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(ANALYTICS_FILE, 'utf8'));
+    return {
+      ...emptyAnalytics,
+      ...saved,
+      visitorHashes: Array.isArray(saved.visitorHashes) ? saved.visitorHashes : [],
+      daily: saved.daily && typeof saved.daily === 'object' ? saved.daily : {},
+    };
+  } catch (error) {
+    return { ...emptyAnalytics, visitorHashes: [], daily: {} };
+  }
+}
+
+let analytics = loadAnalytics();
+
+function saveAnalytics() {
+  fs.writeFileSync(ANALYTICS_FILE, JSON.stringify(analytics, null, 2));
+}
+
+function getToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function incrementDaily(metric) {
+  const today = getToday();
+  analytics.daily[today] ||= {};
+  analytics.daily[today][metric] = (analytics.daily[today][metric] || 0) + 1;
+
+  const cutoff = new Date();
+  cutoff.setUTCDate(cutoff.getUTCDate() - 30);
+  for (const date of Object.keys(analytics.daily)) {
+    if (date < cutoff.toISOString().slice(0, 10)) delete analytics.daily[date];
+  }
+}
+
+function getAnalyticsSummary() {
+  const today = getToday();
+  return {
+    visits: analytics.visits,
+    uniqueVisitors: analytics.uniqueVisitors,
+    downloads: analytics.downloads,
+    searches: analytics.searches,
+    fileViews: analytics.fileViews,
+    today: analytics.daily[today] || {},
+  };
+}
 
 function getRazorpayCredentials() {
   return {
@@ -72,6 +132,50 @@ app.get('/api/health', (req, res) => {
     status: razorpayConfigured ? 'ok' : 'degraded',
     razorpayConfigured,
   });
+});
+
+app.get('/api/stats', (req, res) => {
+  res.json(getAnalyticsSummary());
+});
+
+app.post('/api/analytics/event', (req, res) => {
+  const type = req.body && req.body.type;
+  const visitorId = typeof req.body.visitorId === 'string'
+    ? req.body.visitorId.slice(0, 128)
+    : '';
+  const allowedTypes = new Set(['visit', 'download', 'search', 'fileView']);
+
+  if (!allowedTypes.has(type)) {
+    return res.status(400).json({ error: 'Invalid analytics event' });
+  }
+
+  if (type === 'visit') {
+    analytics.visits += 1;
+    incrementDaily('visits');
+
+    if (visitorId) {
+      const visitorHash = crypto.createHash('sha256').update(visitorId).digest('hex');
+      if (!analytics.visitorHashes.includes(visitorHash)) {
+        analytics.visitorHashes.push(visitorHash);
+        analytics.uniqueVisitors += 1;
+        if (analytics.visitorHashes.length > 10000) {
+          analytics.visitorHashes.shift();
+        }
+      }
+    }
+  } else if (type === 'download') {
+    analytics.downloads += 1;
+    incrementDaily('downloads');
+  } else if (type === 'search') {
+    analytics.searches += 1;
+    incrementDaily('searches');
+  } else if (type === 'fileView') {
+    analytics.fileViews += 1;
+    incrementDaily('fileViews');
+  }
+
+  saveAnalytics();
+  res.json(getAnalyticsSummary());
 });
 
 app.get('/api/razorpay-config', (req, res) => {

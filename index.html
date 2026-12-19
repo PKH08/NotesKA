@@ -91,6 +91,43 @@
       margin: 2px 0 0 0;
     }
 
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat-card {
+      min-width: 0;
+      padding: 14px 16px;
+      border: 1px solid var(--md-sys-color-outline);
+      border-radius: var(--md-shape-corner-large);
+      background: var(--md-sys-color-surface-container);
+    }
+
+    .stat-card-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--md-sys-color-secondary-text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .stat-card-header .material-symbols-outlined {
+      font-size: 18px;
+      color: var(--md-sys-color-primary);
+    }
+
+    .stat-value {
+      display: block;
+      margin-top: 6px;
+      color: var(--md-sys-color-on-surface);
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
     /* Support action */
     .support-btn {
       display: inline-flex;
@@ -307,6 +344,13 @@
       gap: 16px;
       flex-grow: 1;
       overflow: hidden;
+    }
+
+    .item-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
     }
 
     .item-icon {
@@ -783,6 +827,10 @@
         margin: 24px 14px;
       }
 
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
       .brand-header-wrap {
         gap: 12px;
       }
@@ -854,6 +902,38 @@
         <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false" onclick="toggleTheme()">
           <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
         </button>
+      </div>
+    </div>
+
+    <!-- Platform Statistics -->
+    <div class="stats-grid" aria-label="NotesKA statistics">
+      <div class="stat-card">
+        <div class="stat-card-header">
+          <span class="material-symbols-outlined">group</span>
+          <span>Users visited</span>
+        </div>
+        <strong class="stat-value" id="stat-visitors">—</strong>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-header">
+          <span class="material-symbols-outlined">download</span>
+          <span>Downloads</span>
+        </div>
+        <strong class="stat-value" id="stat-downloads">—</strong>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-header">
+          <span class="material-symbols-outlined">search</span>
+          <span>Searches</span>
+        </div>
+        <strong class="stat-value" id="stat-searches">—</strong>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-header">
+          <span class="material-symbols-outlined">visibility</span>
+          <span>File views</span>
+        </div>
+        <strong class="stat-value" id="stat-file-views">—</strong>
       </div>
     </div>
 
@@ -1088,6 +1168,43 @@
     let searchDebounceTimer = null;
     let isSearchActive = false;
 
+    function getVisitorId() {
+      let visitorId = localStorage.getItem('noteska_visitor_id');
+      if (!visitorId) {
+        visitorId = (crypto.randomUUID && crypto.randomUUID()) ||
+          `visitor_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem('noteska_visitor_id', visitorId);
+      }
+      return visitorId;
+    }
+
+    async function trackAnalyticsEvent(type) {
+      try {
+        await fetch('/api/analytics/event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type, visitorId: getVisitorId() })
+        });
+        await loadStats();
+      } catch (error) {
+        console.warn('Unable to update analytics:', error);
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const response = await fetch('/api/stats');
+        if (!response.ok) return;
+        const stats = await response.json();
+        document.getElementById('stat-visitors').textContent = (stats.uniqueVisitors || 0).toLocaleString();
+        document.getElementById('stat-downloads').textContent = (stats.downloads || 0).toLocaleString();
+        document.getElementById('stat-searches').textContent = (stats.searches || 0).toLocaleString();
+        document.getElementById('stat-file-views').textContent = (stats.fileViews || 0).toLocaleString();
+      } catch (error) {
+        console.warn('Unable to load statistics:', error);
+      }
+    }
+
     function handleSearchInput(e) {
       const query = e.target.value.trim();
       const clearBtn = document.getElementById('search-clear-btn');
@@ -1134,6 +1251,7 @@
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
         const files = await res.json();
         renderFilesList(files, `No matches found for "${query}".`);
+        trackAnalyticsEvent('search');
       } catch (err) {
         listEl.innerHTML = `
           <div class="state-container">
@@ -1194,10 +1312,17 @@
               <span class="material-symbols-outlined item-icon">${icon}</span>
               <span class="item-name">${file.name}</span>
             </div>
-            <a href="${file.webViewLink}" target="_blank" rel="noopener" class="action-btn btn-file">
-              <span>View</span>
-              <span class="material-symbols-outlined" style="font-size: 16px;">open_in_new</span>
-            </a>
+            <div class="item-actions">
+              <a href="${file.webViewLink}" target="_blank" rel="noopener" class="action-btn btn-file" onclick="trackAnalyticsEvent('fileView')">
+                <span>View</span>
+                <span class="material-symbols-outlined" style="font-size: 16px;">open_in_new</span>
+              </a>
+              ${file.webContentLink ? `
+                <a href="${file.webContentLink}" target="_blank" rel="noopener" class="action-btn btn-file" onclick="trackAnalyticsEvent('download')" title="Download ${file.name}">
+                  <span class="material-symbols-outlined" style="font-size: 17px;">download</span>
+                </a>
+              ` : ''}
+            </div>
           `;
         }
         listEl.appendChild(li);
@@ -1292,6 +1417,8 @@
       }
     }
 
+    loadStats();
+    trackAnalyticsEvent('visit');
     history.replaceState({ stack: breadcrumbStack }, '');
     fetchFolderContents(breadcrumbStack[breadcrumbStack.length - 1].id);
   </script>

@@ -77,6 +77,8 @@ Open `http://localhost:3000` in a browser. The server also serves the static fro
 | --- | --- | --- |
 | `GET` | `/` | Serves the student notes portal |
 | `GET` | `/api/health` | Reports whether Razorpay is configured |
+| `GET` | `/api/stats` | Returns portal visit, download, search, and file-view statistics |
+| `POST` | `/api/analytics/event` | Records a visit, download, search, or file-view event |
 | `GET` | `/api/razorpay-config` | Returns the Razorpay public key |
 | `POST` | `/api/create-order` | Creates a Razorpay order |
 | `POST` | `/api/verify-payment` | Verifies a Razorpay payment signature |
