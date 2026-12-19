@@ -940,7 +940,7 @@
     <!-- Search Box -->
     <div class="search-box">
       <span class="material-symbols-outlined" style="color: #747775;">search</span>
-      <input type="text" id="search-input" placeholder="Search notes, modules, subjects..." oninput="handleSearchInput(event)" />
+      <input type="text" id="search-input" placeholder="Search notes, modules, subjects..." oninput="handleSearchInput(event)" onkeydown="handleSearchKeydown(event)" />
       <span class="material-symbols-outlined search-clear-btn" id="search-clear-btn" onclick="clearSearch()">close</span>
     </div>
 
@@ -1224,6 +1224,18 @@
       }, 300);
     }
 
+    function handleSearchKeydown(e) {
+      if (e.key !== 'Enter' || e.repeat) return;
+
+      e.preventDefault();
+      const query = e.target.value.trim();
+      if (!query) return;
+
+      clearTimeout(searchDebounceTimer);
+      trackAnalyticsEvent('search');
+      performSearch(query);
+    }
+
     function clearSearch() {
       const searchInput = document.getElementById('search-input');
       searchInput.value = '';
@@ -1251,7 +1263,6 @@
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
         const files = await res.json();
         renderFilesList(files, `No matches found for "${query}".`);
-        trackAnalyticsEvent('search');
       } catch (err) {
         listEl.innerHTML = `
           <div class="state-container">
