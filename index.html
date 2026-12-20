@@ -126,31 +126,43 @@
       font-size: 24px;
       font-weight: 700;
       line-height: 1;
+      min-height: 24px;
+      perspective: 300px;
+    }
+
+    .stat-value .stat-digit {
+      display: inline-block;
       transform-origin: center bottom;
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
       will-change: transform, opacity;
     }
 
-    .stat-value.flip-increase {
-      animation: stat-flip-increase 380ms cubic-bezier(.2, .75, .25, 1);
+    .stat-value .stat-digit.countdown-flip {
+      animation: stat-countdown-flip 460ms cubic-bezier(.25, .8, .25, 1);
+    }
+
+    @keyframes stat-countdown-flip {
+      0% {
+        opacity: 0.15;
+        transform: translateY(-10px) rotateX(-90deg);
+      }
+      48% {
+        opacity: 1;
+        transform: translateY(3px) rotateX(18deg);
+      }
+      72% {
+        opacity: 1;
+        transform: translateY(-1px) rotateX(-4deg);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) rotateX(0deg);
+      }
     }
 
     .stat-value.flip-decrease {
       animation: stat-flip-decrease 380ms cubic-bezier(.2, .75, .25, 1);
-    }
-
-    @keyframes stat-flip-increase {
-      0% {
-        opacity: 0.25;
-        transform: translateY(8px) rotateX(-28deg) scale(0.94);
-      }
-      55% {
-        opacity: 1;
-        transform: translateY(-2px) rotateX(4deg) scale(1.04);
-      }
-      100% {
-        opacity: 1;
-        transform: translateY(0) rotateX(0) scale(1);
-      }
     }
 
     @keyframes stat-flip-decrease {
@@ -164,12 +176,12 @@
       }
       100% {
         opacity: 1;
-        transform: translateY(0) rotateX(0) scale(1);
+        transform: translateY(0) rotateX(0deg) scale(1);
       }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .stat-value.flip-increase,
+      .stat-value .stat-digit.countdown-flip,
       .stat-value.flip-decrease {
         animation: none;
       }
@@ -1282,20 +1294,51 @@
 
       if (element.textContent === nextText) return;
 
-      element.textContent = nextText;
+      if (currentNumber === null) {
+        element.textContent = nextText;
+        return;
+      }
 
-      if (currentNumber === null || currentNumber === nextNumber) return;
+      element.classList.remove('flip-decrease');
 
-      const animationClass = nextNumber > currentNumber
-        ? 'flip-increase'
-        : 'flip-decrease';
+      if (nextNumber < currentNumber) {
+        element.textContent = nextText;
+        void element.offsetWidth;
+        element.classList.add('flip-decrease');
+        element.addEventListener('animationend', () => {
+          element.classList.remove('flip-decrease');
+        }, { once: true });
+        return;
+      }
 
-      element.classList.remove('flip-increase', 'flip-decrease');
+      const currentFormatted = currentNumber.toLocaleString();
+      const maxLength = Math.max(currentFormatted.length, nextText.length);
+      const currentChars = currentFormatted.padStart(maxLength, ' ');
+      const nextChars = nextText.padStart(maxLength, ' ');
+
+      element.textContent = '';
+
+      for (let index = 0; index < maxLength; index += 1) {
+        const digit = document.createElement('span');
+        digit.className = 'stat-digit';
+
+        if (nextChars[index] !== currentChars[index]) {
+          digit.classList.add('countdown-flip');
+          digit.style.animationDelay = `${Math.max(0, maxLength - index - 1) * 35}ms`;
+        }
+
+        digit.textContent = nextChars[index] === ' ' ? '' : nextChars[index];
+        element.appendChild(digit);
+      }
+
       void element.offsetWidth;
-      element.classList.add(animationClass);
-      element.addEventListener('animationend', () => {
-        element.classList.remove(animationClass);
-      }, { once: true });
+
+      element.querySelectorAll('.countdown-flip').forEach((digit) => {
+        digit.addEventListener('animationend', () => {
+          digit.classList.remove('countdown-flip');
+          digit.style.animationDelay = '';
+        }, { once: true });
+      });
     }
 
     function handleSearchInput(e) {

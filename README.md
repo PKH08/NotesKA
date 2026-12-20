@@ -95,6 +95,8 @@ Open `http://localhost:3000` in a browser. The server also serves the static fro
 | `RAZORPAY_KEY_SECRET` | For payments | Razorpay secret used to verify signatures |
 | `GOOGLE_JSON_KEY` | No | Inline Google service-account credentials; alternatively use `service-account-key.json` |
 | `ANALYTICS_FILE` | No | Absolute or project-relative path for the persistent analytics JSON file |
+| `DATABASE_URL` | Recommended on Render | Render PostgreSQL connection URL; provides permanent analytics across restarts |
+| `PGSSL` | No | Set to `disable` only when SSL should be disabled |
 
 ## Analytics Persistence
 
@@ -102,6 +104,15 @@ Analytics are stored in `analytics.json` in the project directory. On hosts with
 filesystem storage, set `ANALYTICS_FILE` to a path on a persistent mounted volume, for
 example `ANALYTICS_FILE=/home/data/noteska-analytics.json`. The server creates the file and
 any parent directories automatically and updates it after every analytics event.
+
+For Render, the recommended permanent setup is:
+
+1. Create a Render PostgreSQL database.
+2. Add the database's `DATABASE_URL` value to the NotesKA web service environment variables.
+3. Redeploy the service.
+
+When `DATABASE_URL` is present, analytics are loaded from and saved to PostgreSQL. The
+`/api/health` response reports `postgresql` or `file` as the active persistence backend.
 
 ## Deployment
 

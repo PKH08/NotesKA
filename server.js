@@ -15,6 +15,18 @@ const fs = require('fs');
 const Razorpay = require('razorpay');
 const app = express();
 const analyticsClients = new Set();
+const databaseUrl = process.env.DATABASE_URL?.trim();
+const postgres = databaseUrl ? require('pg') : null;
+const postgresPool = postgres
+  ? new postgres.Pool({
+      connectionString: databaseUrl,
+      ssl: process.env.PGSSL === 'disable'
+        ? false
+        : process.env.NODE_ENV === 'production'
+          ? { rejectUnauthorized: false }
+          : undefined,
+    })
+  : null;
 
 app.use(cors());
 app.use(express.json());
@@ -52,7 +64,58 @@ function loadAnalytics() {
 
 let analytics = loadAnalytics();
 
-function saveAnalytics() {
+async function initializePostgresAnalytics() {
+  if (!postgresPool) return false;
+
+  try {
+    await postgresPool.query(`
+      CREATE TABLE IF NOT EXISTS analytics_state (
+        id SMALLINT PRIMARY KEY,
+        data JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    const result = await postgresPool.query(
+      'SELECT data FROM analytics_state WHERE id = 1'
+    );
+
+    if (result.rows.length > 0) {
+      const saved = result.rows[0].data;
+      analytics = {
+        ...emptyAnalytics,
+        ...saved,
+        visitorHashes: Array.isArray(saved.visitorHashes) ? saved.visitorHashes : [],
+        daily: saved.daily && typeof saved.daily === 'object' ? saved.daily : {},
+      };
+    } else {
+      await saveAnalytics();
+    }
+
+    console.log('Analytics persistence: PostgreSQL');
+    return true;
+  } catch (error) {
+    console.error('Unable to initialize PostgreSQL analytics:', error.message || error);
+    return false;
+  }
+}
+
+async function saveAnalytics() {
+  if (postgresPool) {
+    try {
+      await postgresPool.query(
+        `INSERT INTO analytics_state (id, data, updated_at)
+         VALUES (1, $1::jsonb, NOW())
+         ON CONFLICT (id) DO UPDATE
+         SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+        [JSON.stringify(analytics)]
+      );
+      return true;
+    } catch (error) {
+      console.error('Unable to persist analytics to PostgreSQL:', error.message || error);
+    }
+  }
+
   try {
     const directory = path.dirname(ANALYTICS_FILE);
     fs.mkdirSync(directory, { recursive: true });
@@ -67,8 +130,6 @@ function saveAnalytics() {
     return false;
   }
 }
-
-saveAnalytics();
 
 function getToday() {
   return new Date().toISOString().slice(0, 10);
@@ -158,6 +219,7 @@ app.get('/api/health', (req, res) => {
   res.status(razorpayConfigured ? 200 : 503).json({
     status: razorpayConfigured ? 'ok' : 'degraded',
     razorpayConfigured,
+    analyticsPersistence: postgresPool ? 'postgresql' : 'file',
   });
 });
 
@@ -184,7 +246,7 @@ app.get('/api/analytics/stream', (req, res) => {
   });
 });
 
-app.post('/api/analytics/event', (req, res) => {
+app.post('/api/analytics/event', async (req, res) => {
   const type = req.body && req.body.type;
   const visitorId = typeof req.body.visitorId === 'string'
     ? req.body.visitorId.slice(0, 128)
@@ -220,7 +282,7 @@ app.post('/api/analytics/event', (req, res) => {
     incrementDaily('fileViews');
   }
 
-  saveAnalytics();
+  await saveAnalytics();
   const summary = getAnalyticsSummary();
   broadcastAnalytics();
   res.json(summary);
@@ -327,12 +389,21 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`NotesKA running on port ${PORT}`);
-  
-  // Diagnostic logs to verify environment variables loaded properly
-  const { keyId, keySecret } = getRazorpayCredentials();
-  console.log(`Razorpay Key ID Status: ${keyId ? '✅ Loaded' : '❌ Missing'}`);
-  console.log(`Razorpay Key Secret Status: ${keySecret ? '✅ Loaded' : '❌ Missing'}`);
+async function startServer() {
+  await initializePostgresAnalytics();
+  await saveAnalytics();
+
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log(`NotesKA running on port ${PORT}`);
+
+    const { keyId, keySecret } = getRazorpayCredentials();
+    console.log(`Razorpay Key ID Status: ${keyId ? '✅ Loaded' : '❌ Missing'}`);
+    console.log(`Razorpay Key Secret Status: ${keySecret ? '✅ Loaded' : '❌ Missing'}`);
+  });
+}
+
+startServer().catch((error) => {
+  console.error('Failed to start NotesKA:', error);
+  process.exit(1);
 });
