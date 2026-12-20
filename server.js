@@ -19,7 +19,12 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(__dirname));
 
-const ANALYTICS_FILE = path.join(__dirname, 'analytics.json');
+const configuredAnalyticsFile = process.env.ANALYTICS_FILE?.trim();
+const ANALYTICS_FILE = configuredAnalyticsFile
+  ? (path.isAbsolute(configuredAnalyticsFile)
+      ? configuredAnalyticsFile
+      : path.resolve(__dirname, configuredAnalyticsFile))
+  : path.join(__dirname, 'analytics.json');
 const emptyAnalytics = {
   visits: 0,
   uniqueVisitors: 0,
@@ -47,8 +52,22 @@ function loadAnalytics() {
 let analytics = loadAnalytics();
 
 function saveAnalytics() {
-  fs.writeFileSync(ANALYTICS_FILE, JSON.stringify(analytics, null, 2));
+  try {
+    const directory = path.dirname(ANALYTICS_FILE);
+    fs.mkdirSync(directory, { recursive: true });
+
+    const temporaryFile = `${ANALYTICS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(temporaryFile, JSON.stringify(analytics, null, 2), 'utf8');
+    fs.copyFileSync(temporaryFile, ANALYTICS_FILE);
+    fs.unlinkSync(temporaryFile);
+    return true;
+  } catch (error) {
+    console.error(`Unable to persist analytics to ${ANALYTICS_FILE}:`, error.message || error);
+    return false;
+  }
 }
+
+saveAnalytics();
 
 function getToday() {
   return new Date().toISOString().slice(0, 10);

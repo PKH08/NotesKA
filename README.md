@@ -93,6 +93,14 @@ Open `http://localhost:3000` in a browser. The server also serves the static fro
 | `RAZORPAY_KEY_ID` | For payments | Razorpay public API key |
 | `RAZORPAY_KEY_SECRET` | For payments | Razorpay secret used to verify signatures |
 | `GOOGLE_JSON_KEY` | No | Inline Google service-account credentials; alternatively use `service-account-key.json` |
+| `ANALYTICS_FILE` | No | Absolute or project-relative path for the persistent analytics JSON file |
+
+## Analytics Persistence
+
+Analytics are stored in `analytics.json` in the project directory. On hosts with ephemeral
+filesystem storage, set `ANALYTICS_FILE` to a path on a persistent mounted volume, for
+example `ANALYTICS_FILE=/home/data/noteska-analytics.json`. The server creates the file and
+any parent directories automatically and updates it after every analytics event.
 
 ## Deployment
 
