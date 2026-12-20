@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const Razorpay = require('razorpay');
 const app = express();
+const analyticsClients = new Set();
 
 app.use(cors());
 app.use(express.json());
@@ -97,6 +98,13 @@ function getAnalyticsSummary() {
   };
 }
 
+function broadcastAnalytics() {
+  const payload = `data: ${JSON.stringify(getAnalyticsSummary())}\n\n`;
+  for (const client of analyticsClients) {
+    client.write(payload);
+  }
+}
+
 function getRazorpayCredentials() {
   return {
     keyId: process.env.RAZORPAY_KEY_ID?.trim(),
@@ -157,6 +165,25 @@ app.get('/api/stats', (req, res) => {
   res.json(getAnalyticsSummary());
 });
 
+app.get('/api/analytics/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  analyticsClients.add(res);
+  res.write(`data: ${JSON.stringify(getAnalyticsSummary())}\n\n`);
+
+  const heartbeat = setInterval(() => {
+    res.write(': keep-alive\n\n');
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    analyticsClients.delete(res);
+  });
+});
+
 app.post('/api/analytics/event', (req, res) => {
   const type = req.body && req.body.type;
   const visitorId = typeof req.body.visitorId === 'string'
@@ -194,7 +221,9 @@ app.post('/api/analytics/event', (req, res) => {
   }
 
   saveAnalytics();
-  res.json(getAnalyticsSummary());
+  const summary = getAnalyticsSummary();
+  broadcastAnalytics();
+  res.json(summary);
 });
 
 app.get('/api/razorpay-config', (req, res) => {

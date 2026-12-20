@@ -126,6 +126,53 @@
       font-size: 24px;
       font-weight: 700;
       line-height: 1;
+      transform-origin: center bottom;
+      will-change: transform, opacity;
+    }
+
+    .stat-value.flip-increase {
+      animation: stat-flip-increase 380ms cubic-bezier(.2, .75, .25, 1);
+    }
+
+    .stat-value.flip-decrease {
+      animation: stat-flip-decrease 380ms cubic-bezier(.2, .75, .25, 1);
+    }
+
+    @keyframes stat-flip-increase {
+      0% {
+        opacity: 0.25;
+        transform: translateY(8px) rotateX(-28deg) scale(0.94);
+      }
+      55% {
+        opacity: 1;
+        transform: translateY(-2px) rotateX(4deg) scale(1.04);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) rotateX(0) scale(1);
+      }
+    }
+
+    @keyframes stat-flip-decrease {
+      0% {
+        opacity: 0.25;
+        transform: translateY(-8px) rotateX(28deg) scale(0.94);
+      }
+      55% {
+        opacity: 1;
+        transform: translateY(2px) rotateX(-4deg) scale(1.04);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) rotateX(0) scale(1);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .stat-value.flip-increase,
+      .stat-value.flip-decrease {
+        animation: none;
+      }
     }
 
     /* Support action */
@@ -1180,12 +1227,14 @@
 
     async function trackAnalyticsEvent(type) {
       try {
-        await fetch('/api/analytics/event', {
+        const response = await fetch('/api/analytics/event', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ type, visitorId: getVisitorId() })
         });
-        await loadStats();
+        if (response.ok) {
+          applyStats(await response.json());
+        }
       } catch (error) {
         console.warn('Unable to update analytics:', error);
       }
@@ -1195,14 +1244,58 @@
       try {
         const response = await fetch('/api/stats');
         if (!response.ok) return;
-        const stats = await response.json();
-        document.getElementById('stat-visitors').textContent = (stats.uniqueVisitors || 0).toLocaleString();
-        document.getElementById('stat-downloads').textContent = (stats.downloads || 0).toLocaleString();
-        document.getElementById('stat-searches').textContent = (stats.searches || 0).toLocaleString();
-        document.getElementById('stat-file-views').textContent = (stats.fileViews || 0).toLocaleString();
+        applyStats(await response.json());
       } catch (error) {
         console.warn('Unable to load statistics:', error);
       }
+    }
+
+    function applyStats(stats) {
+      setAnimatedStat('stat-visitors', stats.uniqueVisitors || 0);
+      setAnimatedStat('stat-downloads', stats.downloads || 0);
+      setAnimatedStat('stat-searches', stats.searches || 0);
+      setAnimatedStat('stat-file-views', stats.fileViews || 0);
+    }
+
+    function connectAnalyticsStream() {
+      const eventSource = new EventSource('/api/analytics/stream');
+
+      eventSource.onmessage = (event) => {
+        try {
+          applyStats(JSON.parse(event.data));
+        } catch (error) {
+          console.warn('Unable to update realtime statistics:', error);
+        }
+      };
+
+      eventSource.onerror = () => {
+        console.warn('Realtime analytics connection interrupted; reconnecting...');
+      };
+    }
+
+    function setAnimatedStat(elementId, nextValue) {
+      const element = document.getElementById(elementId);
+      const nextNumber = Number(nextValue) || 0;
+      const currentText = element.textContent.replace(/,/g, '');
+      const currentNumber = currentText === '—' ? null : Number(currentText);
+      const nextText = nextNumber.toLocaleString();
+
+      if (element.textContent === nextText) return;
+
+      element.textContent = nextText;
+
+      if (currentNumber === null || currentNumber === nextNumber) return;
+
+      const animationClass = nextNumber > currentNumber
+        ? 'flip-increase'
+        : 'flip-decrease';
+
+      element.classList.remove('flip-increase', 'flip-decrease');
+      void element.offsetWidth;
+      element.classList.add(animationClass);
+      element.addEventListener('animationend', () => {
+        element.classList.remove(animationClass);
+      }, { once: true });
     }
 
     function handleSearchInput(e) {
@@ -1429,6 +1522,7 @@
     }
 
     loadStats();
+    connectAnalyticsStream();
     trackAnalyticsEvent('visit');
     history.replaceState({ stack: breadcrumbStack }, '');
     fetchFolderContents(breadcrumbStack[breadcrumbStack.length - 1].id);
