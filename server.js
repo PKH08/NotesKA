@@ -15,6 +15,8 @@ const fs = require('fs');
 const Razorpay = require('razorpay');
 const app = express();
 const analyticsClients = new Set();
+let analyticsPersistence = 'file';
+let analyticsPersistenceDetail = '';
 const databaseUrl = process.env.DATABASE_URL?.trim();
 const postgres = databaseUrl ? require('pg') : null;
 const postgresPool = postgres
@@ -89,9 +91,11 @@ async function initializePostgresAnalytics() {
         daily: saved.daily && typeof saved.daily === 'object' ? saved.daily : {},
       };
     } else {
+      analyticsPersistence = 'postgresql';
       await saveAnalytics();
     }
 
+    analyticsPersistence = 'postgresql';
     console.log('Analytics persistence: PostgreSQL');
     return true;
   } catch (error) {
@@ -100,8 +104,106 @@ async function initializePostgresAnalytics() {
   }
 }
 
+let analyticsDriveFileId = process.env.ANALYTICS_DRIVE_FILE_ID?.trim() || '';
+
+function normalizeAnalytics(saved) {
+  return {
+    ...emptyAnalytics,
+    ...saved,
+    visitorHashes: Array.isArray(saved.visitorHashes) ? saved.visitorHashes : [],
+    daily: saved.daily && typeof saved.daily === 'object' ? saved.daily : {},
+  };
+}
+
+async function initializeGoogleDriveAnalytics() {
+  if (!auth || !process.env.GOOGLE_JSON_KEY && !fs.existsSync(path.join(__dirname, 'service-account-key.json'))) {
+    analyticsPersistenceDetail = 'Google Drive credentials are missing';
+    return false;
+  }
+
+  const folderId = process.env.ANALYTICS_DRIVE_FOLDER_ID?.trim() || FOLDER_ID;
+  const filename = process.env.ANALYTICS_DRIVE_FILENAME?.trim() || 'analytics.json';
+
+  try {
+    if (!analyticsDriveFileId) {
+      const escapedFilename = filename.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const search = await drive.files.list({
+        q: `name='${escapedFilename}' and '${folderId}' in parents and trashed=false`,
+        fields: 'files(id,name)',
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+        pageSize: 10,
+      });
+      analyticsDriveFileId = search.data.files?.[0]?.id || '';
+    }
+
+    if (analyticsDriveFileId) {
+      const result = await drive.files.get({
+        fileId: analyticsDriveFileId,
+        alt: 'media',
+        supportsAllDrives: true,
+      });
+      const saved = typeof result.data === 'string'
+        ? JSON.parse(result.data)
+        : result.data;
+      analytics = normalizeAnalytics(saved);
+    }
+
+    analyticsPersistence = 'google-drive';
+    analyticsPersistenceDetail = `Loaded or created ${filename} in Google Drive folder ${folderId}`;
+    console.log(`Analytics persistence: Google Drive (${filename})`);
+    return true;
+  } catch (error) {
+    analyticsPersistenceDetail = error.message || 'Google Drive initialization failed';
+    console.error('Unable to initialize Google Drive analytics:', error.message || error);
+    return false;
+  }
+}
+
+async function saveGoogleDriveAnalytics() {
+  if (!auth) return false;
+
+  const folderId = process.env.ANALYTICS_DRIVE_FOLDER_ID?.trim() || FOLDER_ID;
+  const filename = process.env.ANALYTICS_DRIVE_FILENAME?.trim() || 'analytics.json';
+  const content = JSON.stringify(analytics, null, 2);
+
+  try {
+    if (analyticsDriveFileId) {
+      await drive.files.update({
+        fileId: analyticsDriveFileId,
+        media: {
+          mimeType: 'application/json',
+          body: content,
+        },
+        fields: 'id',
+        supportsAllDrives: true,
+      });
+      return true;
+    }
+
+    const created = await drive.files.create({
+      requestBody: {
+        name: filename,
+        mimeType: 'application/json',
+        parents: [folderId],
+      },
+      media: {
+        mimeType: 'application/json',
+        body: content,
+      },
+      fields: 'id',
+      supportsAllDrives: true,
+    });
+    analyticsDriveFileId = created.data.id;
+    return true;
+  } catch (error) {
+    console.error('Unable to persist analytics to Google Drive:', error.message || error);
+    return false;
+  }
+}
+
 async function saveAnalytics() {
-  if (postgresPool) {
+  if (analyticsPersistence === 'postgresql' && postgresPool) {
     try {
       await postgresPool.query(
         `INSERT INTO analytics_state (id, data, updated_at)
@@ -114,6 +216,10 @@ async function saveAnalytics() {
     } catch (error) {
       console.error('Unable to persist analytics to PostgreSQL:', error.message || error);
     }
+  }
+
+  if (analyticsPersistence === 'google-drive') {
+    return saveGoogleDriveAnalytics();
   }
 
   try {
@@ -193,7 +299,7 @@ if (process.env.GOOGLE_JSON_KEY) {
 
     auth = new google.auth.GoogleAuth({
       credentials,
-      scopes: ['https://www.googleapis.com/auth/drive.readonly'],
+      scopes: ['https://www.googleapis.com/auth/drive'],
     });
   } catch (err) {
     console.error('Failed to parse GOOGLE_JSON_KEY:', err);
@@ -201,7 +307,7 @@ if (process.env.GOOGLE_JSON_KEY) {
 } else {
   auth = new google.auth.GoogleAuth({
     keyFile: path.join(__dirname, 'service-account-key.json'),
-    scopes: ['https://www.googleapis.com/auth/drive.readonly'],
+    scopes: ['https://www.googleapis.com/auth/drive'],
   });
 }
 
@@ -219,7 +325,9 @@ app.get('/api/health', (req, res) => {
   res.status(razorpayConfigured ? 200 : 503).json({
     status: razorpayConfigured ? 'ok' : 'degraded',
     razorpayConfigured,
-    analyticsPersistence: postgresPool ? 'postgresql' : 'file',
+    analyticsPersistence,
+    analyticsPersistenceDetail,
+    googleDriveConfigured: Boolean(auth),
   });
 });
 
@@ -390,7 +498,10 @@ app.get('/api/search', async (req, res) => {
 });
 
 async function startServer() {
-  await initializePostgresAnalytics();
+  const postgresInitialized = await initializePostgresAnalytics();
+  if (!postgresInitialized) {
+    await initializeGoogleDriveAnalytics();
+  }
   await saveAnalytics();
 
   const PORT = process.env.PORT || 3000;

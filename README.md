@@ -97,6 +97,9 @@ Open `http://localhost:3000` in a browser. The server also serves the static fro
 | `ANALYTICS_FILE` | No | Absolute or project-relative path for the persistent analytics JSON file |
 | `DATABASE_URL` | Recommended on Render | Render PostgreSQL connection URL; provides permanent analytics across restarts |
 | `PGSSL` | No | Set to `disable` only when SSL should be disabled |
+| `ANALYTICS_DRIVE_FOLDER_ID` | No | Google Drive folder for `analytics.json`; defaults to the NotesKA folder |
+| `ANALYTICS_DRIVE_FILE_ID` | No | Optional existing Google Drive analytics file ID |
+| `ANALYTICS_DRIVE_FILENAME` | No | Analytics JSON filename; defaults to `analytics.json` |
 
 ## Analytics Persistence
 
@@ -112,7 +115,13 @@ For Render, the recommended permanent setup is:
 3. Redeploy the service.
 
 When `DATABASE_URL` is present, analytics are loaded from and saved to PostgreSQL. The
-`/api/health` response reports `postgresql` or `file` as the active persistence backend.
+`/api/health` response reports `postgresql`, `google-drive`, or `file` as the active persistence backend.
+
+When PostgreSQL is not configured, NotesKA can also persist analytics to Google Drive using
+the existing service account credentials. The service account must have editor access to the
+configured folder. NotesKA searches for `analytics.json`, creates it if missing, and updates
+it after every analytics event. Set `ANALYTICS_DRIVE_FILE_ID` to reuse a known file directly,
+or use `ANALYTICS_DRIVE_FOLDER_ID` and `ANALYTICS_DRIVE_FILENAME` to customize storage.
 
 ## Deployment
 
