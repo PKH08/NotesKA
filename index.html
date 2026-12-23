@@ -198,7 +198,7 @@
       background: #ffffff;
       color: #202124;
       border: none;
-      padding: 12px;
+      padding: 4px;
       border-radius: 50%;
       box-sizing: border-box;
       font-size: 14px;
@@ -216,41 +216,67 @@
       transform: scale(0.97);
     }
 
+    :root:not([data-theme="dark"]) .support-btn {
+      background: #f4b400;
+    }
+
     .support-btn .material-symbols-outlined {
-      color: #ea4335;
-      font-size: 24px;
+      color: #f4b400;
+      font-size: 32px;
       display: inline-block;
     }
 
     .support-icon-window {
       display: inline-flex;
-      width: 24px;
-      height: 24px;
+      width: 32px;
+      height: 32px;
       overflow: hidden;
+      border-radius: 50%;
+      clip-path: circle(50%);
     }
 
     .support-icon-reel {
       display: flex;
       flex-direction: column;
       align-items: center;
-      transform: translateY(-96px);
+      transform: translateY(-224px);
+      will-change: transform;
+      backface-visibility: hidden;
     }
 
     .support-icon-reel .material-symbols-outlined {
-      width: 24px;
-      height: 24px;
-      flex: 0 0 24px;
-      line-height: 24px;
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      line-height: 32px;
       text-align: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .support-paid-icon {
+      color: #f4b400;
+    }
+
+    :root:not([data-theme="dark"]) .support-paid-icon {
+      background: #f4b400;
+      color: #ffffff;
+      border-radius: 50%;
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+
+    :root:not([data-theme="dark"]) .support-icon-reel .material-symbols-outlined {
+      color: #ffffff;
     }
 
     .support-btn:hover .support-icon-reel,
     .support-btn:focus-visible .support-icon-reel {
-      animation: supportSlotRoll 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation: supportSlotRoll 760ms cubic-bezier(0.05, 0.75, 0.15, 1) both;
     }
 
     @keyframes supportSlotRoll {
-      from { transform: translateY(-96px); }
+      from { transform: translateY(-224px); }
       to { transform: translateY(0); }
     }
 
@@ -652,7 +678,7 @@
       justify-content: center;
       width: 48px;
       height: 48px;
-      padding: 12px;
+      padding: 4px;
       box-sizing: border-box;
       border: none;
       border-radius: 50%;
@@ -671,7 +697,7 @@
     }
 
     .theme-toggle .material-symbols-outlined {
-      font-size: 24px;
+      font-size: 32px;
       transition: transform 200ms ease;
     }
 
@@ -752,7 +778,7 @@
     }
 
     :root[data-theme="dark"] .support-btn .material-symbols-outlined {
-      color: #ff8296;
+      color: #f4b400;
     }
 
     .btn-folder {
@@ -922,10 +948,6 @@
         transition-duration: 0.01ms !important;
       }
 
-      .support-btn:hover .support-icon-reel,
-      .support-btn:focus-visible .support-icon-reel {
-        animation: none;
-      }
 
     }
   </style>
@@ -950,11 +972,14 @@
         <button class="support-btn" type="button" aria-label="Support NotesKA" title="Support NotesKA" onclick="openSupportModal()">
           <span class="support-icon-window" aria-hidden="true">
             <span class="support-icon-reel">
-              <span class="material-symbols-outlined">favorite</span>
+              <span class="material-symbols-outlined support-paid-icon">currency_rupee</span>
               <span class="material-symbols-outlined">savings</span>
+              <span class="material-symbols-outlined">account_balance_wallet</span>
+              <span class="material-symbols-outlined">payments</span>
               <span class="material-symbols-outlined">school</span>
-              <span class="material-symbols-outlined">paid</span>
-              <span class="material-symbols-outlined">favorite</span>
+              <span class="material-symbols-outlined">volunteer_activism</span>
+              <span class="material-symbols-outlined">monetization_on</span>
+              <span class="material-symbols-outlined support-paid-icon">currency_rupee</span>
             </span>
           </span>
         </button>
@@ -1022,7 +1047,7 @@
     <div class="modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3>
-          <span class="material-symbols-outlined" style="color: #d93025;">favorite</span>
+          <span class="material-symbols-outlined support-paid-icon" style="display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 50%; margin-right: 8px; font-size: 32px;">currency_rupee</span>
           Support NotesKA
         </h3>
         <span class="material-symbols-outlined modal-close" onclick="closeSupportModal()">close</span>
@@ -1206,7 +1231,7 @@
         });
         const result = await verification.json();
         if (!verification.ok) throw new Error(result.error || 'Payment verification failed.');
-        status.textContent = '❤️ ' + (result.message || 'Thank you for your support!');
+        status.textContent = '💵 ' + (result.message || 'Thank you for your support!');
       } catch (error) {
         status.textContent = error.message;
       } finally {

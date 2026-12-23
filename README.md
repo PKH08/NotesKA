@@ -94,34 +94,21 @@ Open `http://localhost:3000` in a browser. The server also serves the static fro
 | `RAZORPAY_KEY_ID` | For payments | Razorpay public API key |
 | `RAZORPAY_KEY_SECRET` | For payments | Razorpay secret used to verify signatures |
 | `GOOGLE_JSON_KEY` | No | Inline Google service-account credentials; alternatively use `service-account-key.json` |
-| `ANALYTICS_FILE` | No | Absolute or project-relative path for the persistent analytics JSON file |
-| `DATABASE_URL` | Recommended on Render | Render PostgreSQL connection URL; provides permanent analytics across restarts |
-| `PGSSL` | No | Set to `disable` only when SSL should be disabled |
-| `ANALYTICS_DRIVE_FOLDER_ID` | No | Google Drive folder for `analytics.json`; defaults to the NotesKA folder |
-| `ANALYTICS_DRIVE_FILE_ID` | No | Optional existing Google Drive analytics file ID |
-| `ANALYTICS_DRIVE_FILENAME` | No | Analytics JSON filename; defaults to `analytics.json` |
+| `UPSTASH_REDIS_REST_URL` | Recommended on serverless/ephemeral hosts | Upstash Redis REST URL |
+| `UPSTASH_REDIS_REST_TOKEN` | Recommended on serverless/ephemeral hosts | Upstash Redis REST token |
+| `UPSTASH_ANALYTICS_KEY` | No | Redis key for analytics; defaults to `noteska:analytics` |
 
 ## Analytics Persistence
 
-Analytics are stored in `analytics.json` in the project directory. On hosts with ephemeral
-filesystem storage, set `ANALYTICS_FILE` to a path on a persistent mounted volume, for
-example `ANALYTICS_FILE=/home/data/noteska-analytics.json`. The server creates the file and
-any parent directories automatically and updates it after every analytics event.
+For persistent analytics, configure Upstash Redis:
 
-For Render, the recommended permanent setup is:
-
-1. Create a Render PostgreSQL database.
-2. Add the database's `DATABASE_URL` value to the NotesKA web service environment variables.
+1. Create an Upstash Redis database.
+2. Add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to the NotesKA web service environment variables.
 3. Redeploy the service.
 
-When `DATABASE_URL` is present, analytics are loaded from and saved to PostgreSQL. The
-`/api/health` response reports `postgresql`, `google-drive`, or `file` as the active persistence backend.
-
-When PostgreSQL is not configured, NotesKA can also persist analytics to Google Drive using
-the existing service account credentials. The service account must have editor access to the
-configured folder. NotesKA searches for `analytics.json`, creates it if missing, and updates
-it after every analytics event. Set `ANALYTICS_DRIVE_FILE_ID` to reuse a known file directly,
-or use `ANALYTICS_DRIVE_FOLDER_ID` and `ANALYTICS_DRIVE_FILENAME` to customize storage.
+When Upstash is configured, analytics are loaded from and saved to Redis.
+The `/api/health` response reports `upstash` or `unconfigured` as the active
+persistence backend.
 
 ## Deployment
 

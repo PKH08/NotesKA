@@ -11,35 +11,18 @@ const express = require('express');
 const { google } = require('googleapis');
 const cors = require('cors');
 const crypto = require('crypto');
-const fs = require('fs');
 const Razorpay = require('razorpay');
+const { redis: upstashRedis } = require('./lib/redis');
 const app = express();
 const analyticsClients = new Set();
 let analyticsPersistence = 'file';
 let analyticsPersistenceDetail = '';
-const databaseUrl = process.env.DATABASE_URL?.trim();
-const postgres = databaseUrl ? require('pg') : null;
-const postgresPool = postgres
-  ? new postgres.Pool({
-      connectionString: databaseUrl,
-      ssl: process.env.PGSSL === 'disable'
-        ? false
-        : process.env.NODE_ENV === 'production'
-          ? { rejectUnauthorized: false }
-          : undefined,
-    })
-  : null;
+const UPSTASH_ANALYTICS_KEY = process.env.UPSTASH_ANALYTICS_KEY?.trim() || 'noteska:analytics';
 
 app.use(cors());
 app.use(express.json());
 app.use(express.static(__dirname));
 
-const configuredAnalyticsFile = process.env.ANALYTICS_FILE?.trim();
-const ANALYTICS_FILE = configuredAnalyticsFile
-  ? (path.isAbsolute(configuredAnalyticsFile)
-      ? configuredAnalyticsFile
-      : path.resolve(__dirname, configuredAnalyticsFile))
-  : path.join(__dirname, 'analytics.json');
 const emptyAnalytics = {
   visits: 0,
   uniqueVisitors: 0,
@@ -49,62 +32,33 @@ const emptyAnalytics = {
   visitorHashes: [],
   daily: {},
 };
+let analytics = { ...emptyAnalytics, visitorHashes: [], daily: {} };
 
-function loadAnalytics() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(ANALYTICS_FILE, 'utf8'));
-    return {
-      ...emptyAnalytics,
-      ...saved,
-      visitorHashes: Array.isArray(saved.visitorHashes) ? saved.visitorHashes : [],
-      daily: saved.daily && typeof saved.daily === 'object' ? saved.daily : {},
-    };
-  } catch (error) {
-    return { ...emptyAnalytics, visitorHashes: [], daily: {} };
+async function initializeUpstashAnalytics() {
+  if (!upstashRedis) {
+    analyticsPersistence = 'unconfigured';
+    analyticsPersistenceDetail = 'UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are required';
+    return false;
   }
-}
-
-let analytics = loadAnalytics();
-
-async function initializePostgresAnalytics() {
-  if (!postgresPool) return false;
 
   try {
-    await postgresPool.query(`
-      CREATE TABLE IF NOT EXISTS analytics_state (
-        id SMALLINT PRIMARY KEY,
-        data JSONB NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-
-    const result = await postgresPool.query(
-      'SELECT data FROM analytics_state WHERE id = 1'
-    );
-
-    if (result.rows.length > 0) {
-      const saved = result.rows[0].data;
-      analytics = {
-        ...emptyAnalytics,
-        ...saved,
-        visitorHashes: Array.isArray(saved.visitorHashes) ? saved.visitorHashes : [],
-        daily: saved.daily && typeof saved.daily === 'object' ? saved.daily : {},
-      };
-    } else {
-      analyticsPersistence = 'postgresql';
-      await saveAnalytics();
+    const saved = await upstashRedis.get(UPSTASH_ANALYTICS_KEY);
+    if (saved) {
+      analytics = normalizeAnalytics(
+        typeof saved === 'string' ? JSON.parse(saved) : saved
+      );
     }
 
-    analyticsPersistence = 'postgresql';
-    console.log('Analytics persistence: PostgreSQL');
+    analyticsPersistence = 'upstash';
+    analyticsPersistenceDetail = `Redis key: ${UPSTASH_ANALYTICS_KEY}`;
+    console.log(`Analytics persistence: Upstash Redis (${UPSTASH_ANALYTICS_KEY})`);
     return true;
   } catch (error) {
-    console.error('Unable to initialize PostgreSQL analytics:', error.message || error);
+    analyticsPersistenceDetail = error.message || 'Upstash Redis initialization failed';
+    console.error('Unable to initialize Upstash analytics:', error.message || error);
     return false;
   }
 }
-
-let analyticsDriveFileId = process.env.ANALYTICS_DRIVE_FILE_ID?.trim() || '';
 
 function normalizeAnalytics(saved) {
   return {
@@ -115,126 +69,17 @@ function normalizeAnalytics(saved) {
   };
 }
 
-async function initializeGoogleDriveAnalytics() {
-  if (!auth || !process.env.GOOGLE_JSON_KEY && !fs.existsSync(path.join(__dirname, 'service-account-key.json'))) {
-    analyticsPersistenceDetail = 'Google Drive credentials are missing';
-    return false;
-  }
-
-  const folderId = process.env.ANALYTICS_DRIVE_FOLDER_ID?.trim() || FOLDER_ID;
-  const filename = process.env.ANALYTICS_DRIVE_FILENAME?.trim() || 'analytics.json';
-
-  try {
-    if (!analyticsDriveFileId) {
-      const escapedFilename = filename.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-      const search = await drive.files.list({
-        q: `name='${escapedFilename}' and '${folderId}' in parents and trashed=false`,
-        fields: 'files(id,name)',
-        supportsAllDrives: true,
-        includeItemsFromAllDrives: true,
-        pageSize: 10,
-      });
-      analyticsDriveFileId = search.data.files?.[0]?.id || '';
-    }
-
-    if (analyticsDriveFileId) {
-      const result = await drive.files.get({
-        fileId: analyticsDriveFileId,
-        alt: 'media',
-        supportsAllDrives: true,
-      });
-      const saved = typeof result.data === 'string'
-        ? JSON.parse(result.data)
-        : result.data;
-      analytics = normalizeAnalytics(saved);
-    }
-
-    analyticsPersistence = 'google-drive';
-    analyticsPersistenceDetail = `Loaded or created ${filename} in Google Drive folder ${folderId}`;
-    console.log(`Analytics persistence: Google Drive (${filename})`);
-    return true;
-  } catch (error) {
-    analyticsPersistenceDetail = error.message || 'Google Drive initialization failed';
-    console.error('Unable to initialize Google Drive analytics:', error.message || error);
-    return false;
-  }
-}
-
-async function saveGoogleDriveAnalytics() {
-  if (!auth) return false;
-
-  const folderId = process.env.ANALYTICS_DRIVE_FOLDER_ID?.trim() || FOLDER_ID;
-  const filename = process.env.ANALYTICS_DRIVE_FILENAME?.trim() || 'analytics.json';
-  const content = JSON.stringify(analytics, null, 2);
-
-  try {
-    if (analyticsDriveFileId) {
-      await drive.files.update({
-        fileId: analyticsDriveFileId,
-        media: {
-          mimeType: 'application/json',
-          body: content,
-        },
-        fields: 'id',
-        supportsAllDrives: true,
-      });
-      return true;
-    }
-
-    const created = await drive.files.create({
-      requestBody: {
-        name: filename,
-        mimeType: 'application/json',
-        parents: [folderId],
-      },
-      media: {
-        mimeType: 'application/json',
-        body: content,
-      },
-      fields: 'id',
-      supportsAllDrives: true,
-    });
-    analyticsDriveFileId = created.data.id;
-    return true;
-  } catch (error) {
-    console.error('Unable to persist analytics to Google Drive:', error.message || error);
-    return false;
-  }
-}
-
 async function saveAnalytics() {
-  if (analyticsPersistence === 'postgresql' && postgresPool) {
+  if (upstashRedis) {
     try {
-      await postgresPool.query(
-        `INSERT INTO analytics_state (id, data, updated_at)
-         VALUES (1, $1::jsonb, NOW())
-         ON CONFLICT (id) DO UPDATE
-         SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-        [JSON.stringify(analytics)]
-      );
+      await upstashRedis.set(UPSTASH_ANALYTICS_KEY, JSON.stringify(analytics));
       return true;
     } catch (error) {
-      console.error('Unable to persist analytics to PostgreSQL:', error.message || error);
+      console.error('Unable to persist analytics to Upstash Redis:', error.message || error);
     }
   }
 
-  if (analyticsPersistence === 'google-drive') {
-    return saveGoogleDriveAnalytics();
-  }
-
-  try {
-    const directory = path.dirname(ANALYTICS_FILE);
-    fs.mkdirSync(directory, { recursive: true });
-
-    const temporaryFile = `${ANALYTICS_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(temporaryFile, JSON.stringify(analytics, null, 2), 'utf8');
-    fs.copyFileSync(temporaryFile, ANALYTICS_FILE);
-    fs.unlinkSync(temporaryFile);
-    return true;
-  } catch (error) {
-    console.error(`Unable to persist analytics to ${ANALYTICS_FILE}:`, error.message || error);
-    return false;
-  }
+  return false;
 }
 
 function getToday() {
@@ -322,9 +167,11 @@ app.get('/', (req, res) => {
 app.get('/api/health', (req, res) => {
   const { keyId, keySecret } = getRazorpayCredentials();
   const razorpayConfigured = Boolean(keyId && keySecret);
-  res.status(razorpayConfigured ? 200 : 503).json({
-    status: razorpayConfigured ? 'ok' : 'degraded',
+  const upstashConfigured = Boolean(upstashRedis);
+  res.status(razorpayConfigured && upstashConfigured ? 200 : 503).json({
+    status: razorpayConfigured && upstashConfigured ? 'ok' : 'degraded',
     razorpayConfigured,
+    upstashConfigured,
     analyticsPersistence,
     analyticsPersistenceDetail,
     googleDriveConfigured: Boolean(auth),
@@ -365,6 +212,19 @@ app.post('/api/analytics/event', async (req, res) => {
     return res.status(400).json({ error: 'Invalid analytics event' });
   }
 
+  if (analyticsPersistence === 'upstash' && upstashRedis) {
+    try {
+      const saved = await upstashRedis.get(UPSTASH_ANALYTICS_KEY);
+      if (saved) {
+        analytics = normalizeAnalytics(
+          typeof saved === 'string' ? JSON.parse(saved) : saved
+        );
+      }
+    } catch (error) {
+      console.error('Unable to refresh analytics from Upstash Redis:', error.message || error);
+    }
+  }
+
   if (type === 'visit') {
     analytics.visits += 1;
     incrementDaily('visits');
@@ -390,7 +250,10 @@ app.post('/api/analytics/event', async (req, res) => {
     incrementDaily('fileViews');
   }
 
-  await saveAnalytics();
+  const saved = await saveAnalytics();
+  if (!saved) {
+    return res.status(503).json({ error: 'Analytics storage is unavailable' });
+  }
   const summary = getAnalyticsSummary();
   broadcastAnalytics();
   res.json(summary);
@@ -498,11 +361,7 @@ app.get('/api/search', async (req, res) => {
 });
 
 async function startServer() {
-  const postgresInitialized = await initializePostgresAnalytics();
-  if (!postgresInitialized) {
-    await initializeGoogleDriveAnalytics();
-  }
-  await saveAnalytics();
+  await initializeUpstashAnalytics();
 
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
